@@ -12,6 +12,7 @@ const vk = new VK({
 // Хранилище состояний пользователей
 // Ключ: ID пользователя, Значение: { step: 'waiting_url' | 'waiting_price', url: string }
 const userStates = new Map();
+
 vk.updates.on('message_new', async (context) => {
   if (context.isOutbox) return; //проверка не является ли сообщение сообщением бота
   const userId = context.senderId.toString(); //Id пользователя
@@ -19,30 +20,25 @@ vk.updates.on('message_new', async (context) => {
 
   console.log(`📩 Сообщение от ${userId}: ${text}`);
 
-  const state = userStates.get(userId);
-  if (!state) {
+
+  if (text === '/start' || text === 'start' || text === 'начать' || text === 'Начать') {
+    userStates.delete(userId);
+
     let userName = 'незнакомец';
-
     try {
-      const [user] = await vk.api.users.get(
-        {
-          user_ids: userId,
-          fields: 'first_name'
-        }
-      )
-
+      const [user] = await vk.api.users.get({
+        user_ids: userId,
+        fields: 'first_name'
+      });
       if (user && user.first_name) {
         userName = user.first_name;
       }
-
-      console.log(`Имя пользователя ${userName}`)
-
     } catch (error) {
       console.error('Ошибка получения имени:', error);
     }
 
     await context.send(
-      `👋 Привет, ${userName}! Я бот для отслеживания цен на Wildberries.\n\n` +
+      ` Привет, ${userName}!\n` +
       '📎 Отправьте мне ссылку на товар с Wildberries\n' +
       'В формате: https://www.wildberries.ru/catalog/'
     );
@@ -51,6 +47,7 @@ vk.updates.on('message_new', async (context) => {
     return;
   }
 
+  //Функция обработки ссылки
   async function handleUrl(context, userId, text) {
     const urlMatch = text.match(/(https?:\/\/[^\s]+)/)
     if (!urlMatch) {
@@ -90,6 +87,7 @@ vk.updates.on('message_new', async (context) => {
       'Например: 5000')
   }
 
+  //Функция обработки цены
   async function handlePrice(context, userId, text, url) {
     const price = parseInt(text.replace(/\s/g, '')); 
     if (isNaN(price) || price<=0){
@@ -99,7 +97,18 @@ vk.updates.on('message_new', async (context) => {
         'Например: 5000')
         return
     }
+    
+    await context.send(
+      '🎉 Отлично! Данные сохранены:\n\n' +
+      `🔗 Товар: ${url}\n` +
+      `💰 Желаемая цена: ${price.toLocaleString('ru-RU')} руб.\n\n` +
+      '✅ Начинаю отслеживание цены!\n' +
+      'Я сообщу, когда цена достигнет желаемой.'
+    );
 
+    userStates.delete(userId);
+
+    console.log(`📊 Новое отслеживание для ${userId}: ${url} до ${price} руб.`);
   }
 
 
