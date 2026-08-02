@@ -60,13 +60,14 @@ vk.updates.on('message_new', async (context) => {
       );
       return;
     }
-    let url = urlMatch;
+    let url = urlMatch[0];
 
     if (!url.includes('wildberries.ru')) {
       await context.send(
         '❌ Это не ссылка на Wildberries.\n' +
         'Пожалуйста, отправьте ссылку с wildberries.ru'
       );
+
       return;
     }
 
@@ -89,6 +90,18 @@ vk.updates.on('message_new', async (context) => {
       'Например: 5000')
   }
 
+  async function handlePrice(context, userId, text, url) {
+    const price = parseInt(text.replace(/\s/g, '')); 
+    if (isNaN(price) || price<=0){
+      await context.send(
+        '❌ Пожалуйста, введите корректную цену.\n' +
+        'Цена должна быть положительным числом, больше ноля.\n' +
+        'Например: 5000')
+        return
+    }
+
+  }
+
 
   switch (state.step) {
     case 'waiting_url':
@@ -96,8 +109,7 @@ vk.updates.on('message_new', async (context) => {
       break;
 
     case 'waiting_price':
-      await context.send('Вы отправили цену? Сейчас проверю...');
-      // Здесь будет логика обработки цены
+      await handlePrice(context, userId, text, state.url);
       break;
 
     default:
