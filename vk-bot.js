@@ -13,6 +13,94 @@ const vk = new VK({
 // Ключ: ID пользователя, Значение: { step: 'waiting_url' | 'waiting_price', url: string }
 const userStates = new Map();
 
+// Полная клавиатура (все кнопки)
+function createFullKeyboard() {
+  const keyboard = {
+    one_time: false,
+    buttons: [
+      [
+        {
+          action: {
+            type: "text",
+            label: "Список",
+            payload: JSON.stringify({ command: "list" })
+          },
+          color: "primary"
+        },
+        {
+          action: {
+            type: "text",
+            label: "Начать",
+            payload: JSON.stringify({ command: "start" })
+          },
+          color: "positive"
+        }
+      ],
+      [
+        {
+          action: {
+            type: "text",
+            label: "Стоп",
+            payload: JSON.stringify({ command: "stop" })
+          },
+          color: "negative"
+        }
+      ]
+    ]
+  };
+  return JSON.stringify(keyboard);
+}
+
+// Только кнопка "Начать"
+function createStartKeyboard() {
+  const keyboard = {
+    one_time: false,
+    buttons: [
+      [
+        {
+          action: {
+            type: "text",
+            label: "Начать",
+            payload: JSON.stringify({ command: "start" })
+          },
+          color: "positive"
+        }
+      ]
+    ]
+  };
+  return JSON.stringify(keyboard);
+}
+
+// Только кнопки "Список" и "Стоп"
+function createListStopKeyboard() {
+  const keyboard = {
+    one_time: false,
+    buttons: [
+      [
+        {
+          action: {
+            type: "text",
+            label: "Список",
+            payload: JSON.stringify({ command: "list" })
+          },
+          color: "primary"
+        }
+      ],
+      [
+        {
+          action: {
+            type: "text",
+            label: "Стоп",
+            payload: JSON.stringify({ command: "stop" })
+          },
+          color: "negative"
+        }
+      ]
+    ]
+  };
+  return JSON.stringify(keyboard);
+}
+
 vk.updates.on('message_new', async (context) => {
   if (context.isOutbox) return; //проверка не является ли сообщение сообщением бота
   const userId = context.senderId.toString(); //Id пользователя
@@ -54,18 +142,24 @@ vk.updates.on('message_new', async (context) => {
       userStates.delete(userId);
       await context.send(
         '🛑 Отслеживание остановлено.\n\n' +
-        'Чтобы начать заново, отправьте /start или нажмите кнопку "Начать"'
+        'Чтобы начать заново, отправьте /start или нажмите кнопку "Начать"',
+        {
+          keyboard: createStartKeyboard()
+        }
       );
     } else {
       await context.send(
         '❌ У вас нет активных отслеживаний.\n\n' +
-        'Чтобы начать, отправьте /start или нажмите кнопку "Начать"'
+        'Чтобы начать, отправьте /start или нажмите кнопку "Начать"',
+        {
+          keyboard: createStartKeyboard()
+        }
       );
     }
     return;
   }
 
-  const state = userStates.get(userId); 
+  const state = userStates.get(userId);
 
   //Функция обработки ссылки
   async function handleUrl(context, userId, text) {
@@ -109,15 +203,15 @@ vk.updates.on('message_new', async (context) => {
 
   //Функция обработки цены
   async function handlePrice(context, userId, text, url) {
-    const price = parseInt(text.replace(/\s/g, '')); 
-    if (isNaN(price) || price<=0){
+    const price = parseInt(text.replace(/\s/g, ''));
+    if (isNaN(price) || price <= 0) {
       await context.send(
         '❌ Пожалуйста, введите корректную цену.\n' +
         'Цена должна быть положительным числом, больше ноля.\n' +
         'Например: 5000')
-        return
+      return
     }
-    
+
     await context.send(
       '🎉 Отлично! Данные сохранены:\n\n' +
       `🔗 Товар: ${url}\n` +
