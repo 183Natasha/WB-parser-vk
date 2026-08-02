@@ -47,6 +47,26 @@ vk.updates.on('message_new', async (context) => {
     return;
   }
 
+  if (text === '/stop' || text === 'stop' || text === 'стоп' || text === 'Стоп') {
+    const state = userStates.get(userId);
+
+    if (state) {
+      userStates.delete(userId);
+      await context.send(
+        '🛑 Отслеживание остановлено.\n\n' +
+        'Чтобы начать заново, отправьте /start или нажмите кнопку "Начать"'
+      );
+    } else {
+      await context.send(
+        '❌ У вас нет активных отслеживаний.\n\n' +
+        'Чтобы начать, отправьте /start или нажмите кнопку "Начать"'
+      );
+    }
+    return;
+  }
+
+  const state = userStates.get(userId); 
+
   //Функция обработки ссылки
   async function handleUrl(context, userId, text) {
     const urlMatch = text.match(/(https?:\/\/[^\s]+)/)
