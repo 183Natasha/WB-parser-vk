@@ -197,19 +197,32 @@ vk.updates.on('message_new', async (context) => {
       return;
     }
 
+    let productId;
+    try {
+      productId = await getProductId(url);
+    } catch (error) {
+      await context.send(`❌ Ошибка при получении ID товара: ${error.message}`);
+      return;
+    }
+
     userStates.set(userId, {
       step: 'waiting_price',
-      url: url
-    })
+      url: url,
+      productId: productId
+    });
 
-    await context.send('✅ Ссылка принята!\n\n' +
+    await context.send(
+      '✅ Ссылка принята!\n\n' +
+      `🆔 ID товара: ${productId}\n` +
       `🔗 Товар: ${url}\n\n` +
       '💰 Теперь укажите желаемую цену в рублях\n' +
-      'Например: 5000')
+      'Например: 5000'
+    );
+
   }
 
   //Функция обработки цены
-  async function handlePrice(context, userId, text, url) {
+  async function handlePrice(context, userId, text, url, productId) {
     const price = parseInt(text.replace(/\s/g, ''));
     if (isNaN(price) || price <= 0) {
       await context.send(
@@ -223,6 +236,7 @@ vk.updates.on('message_new', async (context) => {
       '🎉 Отлично! Данные сохранены:\n\n' +
       `🔗 Товар: ${url}\n` +
       `💰 Желаемая цена: ${price.toLocaleString('ru-RU')} руб.\n\n` +
+      `🆔 ID товара: ${productId}\n\n` + 
       '✅ Начинаю отслеживание цены!\n' +
       'Я сообщу, когда цена достигнет желаемой.'
     );
@@ -239,7 +253,7 @@ vk.updates.on('message_new', async (context) => {
       break;
 
     case 'waiting_price':
-      await handlePrice(context, userId, text, state.url);
+      await handlePrice(context, userId, text, state.url, state.productId);
       break;
 
     default:
@@ -247,7 +261,38 @@ vk.updates.on('message_new', async (context) => {
       await context.send('Давайте начнем сначала!');
   }
 
+  //фукнкция получения id товара
+  async function getProductId(url, context) {
+    if (!url.includes('/catalog/')) {
+      throw new Error('URL не содержит раздел /catalog/');
+    }
+
+    let arr = url.split('/')
+    const catalogIndex = arr.indexOf('catalog');
+
+    if (!arr[catalogIndex + 1]) {
+      throw new Error('Неправильная структура URL, нет элемента после /catalog/');
+    }
+
+    let idProduct = arr[catalogIndex + 1]
+    
+    console.log('Найденный ID:', idProduct);
+
+    if (!/^\d+$/.test(idProduct)) {
+      const errorMsg = 'ID продукта должен содержать только цифры';
+      console.error(errorMsg);
+      throw new Error(errorMsg);
+    }
+
+    if (idProduct.length < 1) {
+      throw new Error('Короткий ID-продукта');
+    }
+
+    return idProduct
+  }
+
 })
+
 
 
 // Запуск бота
