@@ -160,6 +160,13 @@ vk.updates.on('message_new', async (context) => {
   }
 
   const state = userStates.get(userId);
+  if (!state) {
+    await context.send(
+      '👋 Привет! Я бот для отслеживания цен на Wildberries.\n\n' +
+      'Чтобы начать, отправьте /start или нажмите кнопку "Начать"'
+    );
+    return;
+  }
 
   //Функция обработки ссылки
   async function handleUrl(context, userId, text) {
