@@ -1,4 +1,7 @@
 require('dotenv').config();
+const wbStealthClient = require('./wb-stealth-client');
+// @ts-check
+const WbStealthClient = require('./wb-stealth-client');
 const { VK } = require('vk-io');
 
 if (!process.env.VK_TOKEN) {
@@ -54,7 +57,7 @@ function createFullKeyboard() {
 // Только кнопка "Начать"
 function createStartKeyboard() {
   const keyboard = {
-    one_time: false,
+    one_time: true,
     buttons: [
       [
         {
@@ -99,6 +102,197 @@ function createListStopKeyboard() {
     ]
   };
   return JSON.stringify(keyboard);
+}
+
+// Только кнопкa"Стоп"
+function createStopKeyboard() {
+  const keyboard = {
+    one_time: true,
+    buttons: [
+      [
+        {
+          action: {
+            type: "text",
+            label: "Стоп",
+            payload: JSON.stringify({ command: "stop" })
+          },
+          color: "negative"
+        }
+      ]
+    ]
+  };
+  return JSON.stringify(keyboard);
+}
+
+
+//priceChecer
+const priceChecker = {
+  intervals: new Map(),
+  trackings: new Map(),
+
+  startTracking: async (userId, url, userPrice, context) => {
+    try {
+      priceChecker.stopTracking(userId);
+      priceChecker.trackings.set(userId, { url, userPrice, context, userId });
+
+      const checkPriceAndNotify = async () => {
+        const trackings = priceChecker.trackings.get(userId);
+        if (!trackings) return
+
+        const currentPrice = await checkPrice(trackings.url, trackings.context, trackings.userId);
+        if (currentPrice !== null) {
+          if (currentPrice <= trackings.userPrice) {
+            await context.send(`🎉 Цель достигнута! Текущая цена: ${currentPrice.toLocaleString('ru-RU')} руб.\n` +
+              `Отслеживание автоматически остановлено.`,
+              {
+                keyboard: createStartKeyboard()
+              });
+
+            priceChecker.stopTracking(userId);
+            return
+          }
+        }
+        if (priceChecker.intervals.has(userId)) {
+          const time = (0.1 + Math.random() * 59.1).toFixed(3);
+          console.log(`Следующая проверка через ${time} минут (чат ${userId})`);
+
+          setTimeout(
+            () => checkPriceAndNotify(),
+            time * 60 * 1000
+          );
+
+          priceChecker.intervals.set(userId, time);
+        }
+
+      }
+      const initialTime = (0.1 + Math.random() * 59.1).toFixed(3);
+      priceChecker.intervals.set(userId, initialTime);
+
+      await checkPriceAndNotify();
+      console.log(`✅ Произведена первая проверка для пользователя ${userId}`);
+
+    } catch (error) {
+      console.error(`Ошибка при проверке цены для чата ${userId}:`, error);
+      return await context.send(`Ошибка при проверке цены для чата ${userId}:`, error)
+    }
+
+
+
+
+  },
+
+  stopTracking: (userId) => {
+    if (priceChecker.intervals.has(userId)) {
+      clearTimeout(priceChecker.intervals.get(userId))
+      priceChecker.intervals.delete(userId)
+    }
+    if (priceChecker.trackings.has(userId)) {
+      priceChecker.trackings.delete(userId)
+    }
+
+  }
+}
+
+//фукнкция получения id товара
+async function getProductId(url) {
+  if (!url.includes('/catalog/')) {
+    throw new Error('URL не содержит раздел /catalog/');
+  }
+
+  let arr = url.split('/')
+  const catalogIndex = arr.indexOf('catalog');
+
+  if (!arr[catalogIndex + 1]) {
+    throw new Error('Неправильная структура URL, нет элемента после /catalog/');
+  }
+
+  let idProduct = arr[catalogIndex + 1]
+
+  console.log('Найденный ID:', idProduct);
+
+  if (!/^\d+$/.test(idProduct)) {
+    const errorMsg = 'ID продукта должен содержать только цифры';
+    console.error(errorMsg);
+    throw new Error(errorMsg);
+  }
+
+  if (idProduct.length < 1) {
+    throw new Error('Короткий ID-продукта');
+  }
+
+  return idProduct
+
+
+}
+
+async function getPrice(productId) {
+  try {
+    //let userUrl = `https://card.wb.ru/cards/v4/detail?appType=1&curr=rub&dest=123585948&spp=30&hide_dtype=13&ab_testing=false&lang=ru&nm=${productId}`
+
+    // let userUrl = `http://127.0.0.1:8000/api/data?nm=${productId}`
+
+    // wbclient.getCardDetail(productId)
+
+    // const response = await fetch(userUrl, {
+    //   method: 'GET', // Optional, defaults to GET
+    //   headers: {
+    //     'Accept': 'application/json',
+    //     'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36'
+    //   }
+    // });
+    // const data = await response.json();
+    // console.log(response)
+    const data = await wbStealthClient.getCardDetail(productId);
+
+    let price = data.products[0].sizes[0].price.product / 100
+    console.log(price)
+
+    return (price)
+
+  }
+  catch (error) {
+    console.error(`Error: ${error.message}`)
+    throw error
+  }
+}
+
+async function checkPrice(url, context, userId) {
+
+  try {
+    const productId = await getProductId(url);
+
+    let currentPrice = await getPrice(productId);
+    const discountedPrice = Math.trunc(currentPrice * 0.98);
+
+
+    // context.send(`Текущая цена: ${discountedPrice.toLocaleString('ru-RU')} руб.`);
+    return discountedPrice;
+
+  } catch (error) {
+    console.error('Не удалось проверить цену:', error);
+    // Унифицированная обработка ошибок только здесь
+    if (context) {
+      if (error.message.includes('ID продукта должен содержать только цифры')) {
+        await context.send(`❌ Ошибка: ${error.message}, {
+    }`);
+      } else if (error.message.includes('Товар не найден', {
+        keyboard: createStartKeyboard()
+      })) {
+        await context.send('❌ Товар не найден или недоступен', {
+          keyboard: createStartKeyboard()
+        });
+      } else {
+        await context.send('❌ Не удалось проверить цену товара', {
+          keyboard: createStartKeyboard()
+        });
+      }
+
+      priceChecker.stopTracking(userId);
+      await context.send('Отслеживание автоматически остановлено');
+    }
+    return null;
+
+  }
 }
 
 vk.updates.on('message_new', async (context) => {
@@ -151,6 +345,49 @@ vk.updates.on('message_new', async (context) => {
       await context.send(
         '❌ У вас нет активных отслеживаний.\n\n' +
         'Чтобы начать, отправьте /start или нажмите кнопку "Начать"',
+        {
+          keyboard: createStartKeyboard()
+        }
+      );
+    }
+    return;
+  }
+
+  if (text === '/list' || text === 'list' || text === 'список' || text === 'Список') {
+    try {
+      const tracking = priceChecker.trackings.get(userId);
+
+      if (!tracking) {
+        await context.send(
+          '❌ У вас нет активных отслеживаний.\n\n' +
+          'Чтобы начать, отправьте /start или нажмите кнопку "Начать"',
+          {
+            keyboard: createStartKeyboard()
+          }
+        );
+        return;
+      }
+
+      let productId = await getProductId(tracking.url);
+      let currentPrice = await getPrice(productId);
+      const discountedPrice = Math.trunc(currentPrice * 0.98);
+
+
+      await context.send(
+        '📌 Активное отслеживание:\n\n' +
+        `🔗 Товар: ${tracking.url}\n` +
+        `💰 Текущая цена: ${discountedPrice.toLocaleString('ru-RU')} руб.\n` +
+        `🎯 Желаемая цена: ${tracking.userPrice.toLocaleString('ru-RU')} руб.\n\n`,
+        {
+          keyboard: createListStopKeyboard()
+        }
+      );
+
+    } catch (error) {
+      console.error('Ошибка в /list:', error);
+      await context.send(
+        '❌ Не удалось получить информацию об отслеживании.\n' +
+        'Попробуйте позже.',
         {
           keyboard: createStartKeyboard()
         }
@@ -213,10 +450,13 @@ vk.updates.on('message_new', async (context) => {
 
     await context.send(
       '✅ Ссылка принята!\n\n' +
-      `🆔 ID товара: ${productId}\n` +
+      // `🆔 ID товара: ${productId}\n` +
       `🔗 Товар: ${url}\n\n` +
       '💰 Теперь укажите желаемую цену в рублях\n' +
-      'Например: 5000'
+      'Например: 5000',
+      {
+        keyboard: createStopKeyboard()
+      }
     );
 
   }
@@ -232,18 +472,28 @@ vk.updates.on('message_new', async (context) => {
       return
     }
 
+    let currentPrice = await checkPrice(url, context, userId);
+    if (currentPrice === null) {
+      return; // Ошибка уже обработана в checkPrice
+    }
+
     await context.send(
       '🎉 Отлично! Данные сохранены:\n\n' +
       `🔗 Товар: ${url}\n` +
-      `💰 Желаемая цена: ${price.toLocaleString('ru-RU')} руб.\n\n` +
-      `🆔 ID товара: ${productId}\n\n` + 
+      `💰 Желаемая цена: ${price.toLocaleString('ru-RU')} руб.\n` +
+      `📊 Текущая цена: ${currentPrice.toLocaleString('ru-RU')} руб.\n\n` +
+      // `🆔 ID товара: ${productId}\n\n` +
       '✅ Начинаю отслеживание цены!\n' +
-      'Я сообщу, когда цена достигнет желаемой.'
+      'Я сообщу, когда цена достигнет желаемой.',
+      {
+        keyboard: createListStopKeyboard() // "Список" и "Стоп"
+      }
     );
 
     userStates.delete(userId);
 
     console.log(`📊 Новое отслеживание для ${userId}: ${url} до ${price} руб.`);
+    await priceChecker.startTracking(userId, url, price, context);
   }
 
 
@@ -261,35 +511,9 @@ vk.updates.on('message_new', async (context) => {
       await context.send('Давайте начнем сначала!');
   }
 
-  //фукнкция получения id товара
-  async function getProductId(url, context) {
-    if (!url.includes('/catalog/')) {
-      throw new Error('URL не содержит раздел /catalog/');
-    }
 
-    let arr = url.split('/')
-    const catalogIndex = arr.indexOf('catalog');
 
-    if (!arr[catalogIndex + 1]) {
-      throw new Error('Неправильная структура URL, нет элемента после /catalog/');
-    }
 
-    let idProduct = arr[catalogIndex + 1]
-    
-    console.log('Найденный ID:', idProduct);
-
-    if (!/^\d+$/.test(idProduct)) {
-      const errorMsg = 'ID продукта должен содержать только цифры';
-      console.error(errorMsg);
-      throw new Error(errorMsg);
-    }
-
-    if (idProduct.length < 1) {
-      throw new Error('Короткий ID-продукта');
-    }
-
-    return idProduct
-  }
 
 })
 

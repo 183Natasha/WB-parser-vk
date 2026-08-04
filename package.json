@@ -1,7 +1,6 @@
 {
   "dependencies": {
     "dotenv": "^17.4.2",
-    "node-fetch": "^3.3.2",
     "vk-io": "^4.10.1"
   }
 }
